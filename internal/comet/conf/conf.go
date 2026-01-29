@@ -102,21 +102,28 @@ func Default() *Config {
 			RoutineAmount: 32,
 			RoutineSize:   1024,
 		},
+		HealthCheck: &HealthCheck{
+			Enabled:         true,
+			Interval:        xtime.Duration(time.Minute * 2),
+			StaleThreshold:  45, // 90% full (50 is max)
+			MaxChannels:     5000,
+		},
 	}
 }
 
 // Config is comet config.
 type Config struct {
-	Debug     bool
-	Env       *Env
-	Discovery *naming.Config
-	TCP       *TCP
-	Websocket *Websocket
-	Protocol  *Protocol
-	Bucket    *Bucket
-	RPCClient *RPCClient
-	RPCServer *RPCServer
-	Whitelist *Whitelist
+	Debug       bool
+	Env         *Env
+	Discovery   *naming.Config
+	TCP         *TCP
+	Websocket   *Websocket
+	Protocol    *Protocol
+	Bucket      *Bucket
+	RPCClient   *RPCClient
+	RPCServer   *RPCServer
+	Whitelist   *Whitelist
+	HealthCheck *HealthCheck
 }
 
 // Env is env config.
@@ -187,6 +194,14 @@ type Bucket struct {
 	Room          int
 	RoutineAmount uint64
 	RoutineSize   int
+}
+
+// HealthCheck is health check config.
+type HealthCheck struct {
+	Enabled         bool
+	Interval        xtime.Duration
+	StaleThreshold  int  // signal buffer size threshold to consider connection stale
+	MaxChannels     int  // maximum channels before warning
 }
 
 // Whitelist is white list config.
