@@ -264,3 +264,33 @@ func (b *Bucket) roomproc(c chan *pb.BroadcastRoomReq) {
 		}
 	}
 }
+
+// CleanupStaleChannels removes channels with signal buffers above threshold (stale connections)
+// threshold: the signal buffer size threshold (0-50, where 50 is full)
+// Returns the number of channels cleaned up
+func (b *Bucket) CleanupStaleChannels(threshold int) int {
+	if threshold <= 0 {
+		threshold = 45 // default: 90% full
+	}
+
+	var staleChannels []*Channel
+
+	b.cLock.RLock()
+	for _, ch := range b.chs {
+		// Check if the channel's signal buffer is above threshold
+		// A full/near-full buffer indicates the connection is not consuming messages
+		signalLen := len(ch.signal)
+		if signalLen >= threshold {
+			staleChannels = append(staleChannels, ch)
+		}
+	}
+	b.cLock.RUnlock()
+
+	// Remove stale channels
+	for _, ch := range staleChannels {
+		b.Del(ch)
+		ch.Close()
+	}
+
+	return len(staleChannels)
+}

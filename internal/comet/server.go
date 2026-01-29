@@ -2,7 +2,9 @@ package comet
 
 import (
 	"context"
+	"fmt"
 	"math/rand"
+	"os"
 	"time"
 
 	"github.com/Terry-Mao/goim/api/logic"
@@ -77,6 +79,7 @@ func NewServer(c *conf.Config) *Server {
 	}
 	s.serverID = c.Env.Host
 	go s.onlineproc()
+	go s.healthCheck()
 	return s
 }
 
@@ -124,5 +127,62 @@ func (s *Server) onlineproc() {
 			bucket.UpRoomsCount(allRoomsCount)
 		}
 		time.Sleep(time.Second * 10)
+	}
+}
+
+// healthCheck periodically checks and cleans up stale connections
+func (s *Server) healthCheck() {
+	// Debug: always log to see if this is called
+	fmt.Fprintf(os.Stderr, "=== healthCheck() called, enabled: %v ===\n", s.c.HealthCheck != nil && s.c.HealthCheck.Enabled)
+
+	if s.c.HealthCheck == nil || !s.c.HealthCheck.Enabled {
+		fmt.Fprintf(os.Stderr, "=== healthCheck disabled, returning ===\n")
+		return
+	}
+
+	interval := time.Duration(s.c.HealthCheck.Interval)
+	if interval <= 0 {
+		interval = time.Minute * 2 // default 2 minutes
+	}
+
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	log.Infof("[HealthCheck] Started with interval: %v, stale threshold: %d", interval, s.c.HealthCheck.StaleThreshold)
+	fmt.Fprintf(os.Stderr, "=== [HealthCheck] Started with interval: %v, stale threshold: %d ===\n", interval, s.c.HealthCheck.StaleThreshold)
+
+	for range ticker.C {
+		s.cleanupStaleConnections()
+	}
+}
+
+// cleanupStaleConnections removes channels that have been inactive for too long
+func (s *Server) cleanupStaleConnections() {
+	var totalCleaned int
+	var totalChannels int
+
+	staleThreshold := s.c.HealthCheck.StaleThreshold
+	if staleThreshold <= 0 {
+		staleThreshold = 45 // default: 90% of 50
+	}
+
+	maxChannels := s.c.HealthCheck.MaxChannels
+	if maxChannels <= 0 {
+		maxChannels = 5000
+	}
+
+	for _, bucket := range s.buckets {
+		cleaned := bucket.CleanupStaleChannels(staleThreshold)
+		totalCleaned += cleaned
+		totalChannels += bucket.ChannelCount()
+	}
+
+	if totalCleaned > 0 {
+		log.Infof("[HealthCheck] Cleaned %d stale connections, active channels: %d", totalCleaned, totalChannels)
+	}
+
+	// Log warning if connection count is abnormally high
+	if totalChannels > maxChannels {
+		log.Warningf("[HealthCheck] Unusually high channel count: %d (max: %d), may indicate connection leak", totalChannels, maxChannels)
 	}
 }
