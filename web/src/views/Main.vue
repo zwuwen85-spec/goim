@@ -913,6 +913,7 @@ watch([activeTab, activeSessionType, () => chatStore.currentSession?.id, () => a
 
 onUnmounted(() => {
   stopPolling()
+  disconnect()
 })
 
 // Watch activeSessionType to close sidebar when switching away from group
